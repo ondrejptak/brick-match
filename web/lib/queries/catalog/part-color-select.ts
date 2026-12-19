@@ -19,11 +19,13 @@ export function usePartColorSelect(
   const error = colors.error ?? partColors.error ?? null
 
   let data: Color[] | undefined
-  if (colors.data && (partNum === null || partColors.data)) {
-    data =
-      partNum === null
-        ? colors.data
-        : filterColorsByIds(colors.data, partColors.data!, includeColorIds)
+
+  if (colors.data) {
+    if (partNum === null) {
+      data = colors.data
+    } else if (partColors.data) {
+      data = filterColorsByIds(colors.data, partColors.data, includeColorIds)
+    }
   }
 
   const refetch = async () => {

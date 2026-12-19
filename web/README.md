@@ -4,15 +4,15 @@ Personal Next.js project template. Production-ready foundation for every new pro
 
 ## Stack
 
-| Layer | Technology |
-|---|---|
-| Framework | Next.js 16 (App Router) |
-| Language | TypeScript 5 (strict + erasableSyntaxOnly) |
-| Styling | Tailwind CSS v4 + shadcn/ui (base-lyra) |
-| Linting | Biome v2 |
-| Testing | Vitest |
-| Git hooks | Husky + lint-staged + commitlint |
-| Package manager | pnpm |
+| Layer           | Technology                                 |
+| --------------- | ------------------------------------------ |
+| Framework       | Next.js 16 (App Router)                    |
+| Language        | TypeScript 5 (strict + erasableSyntaxOnly) |
+| Styling         | Tailwind CSS v4 + shadcn/ui (base-lyra)    |
+| Linting         | Biome v2                                   |
+| Testing         | Vitest                                     |
+| Git hooks       | Husky + lint-staged + commitlint           |
+| Package manager | pnpm                                       |
 
 ## Getting Started
 
@@ -39,16 +39,16 @@ NEXT_PUBLIC_SITE_URL=https://your-domain.com
 
 ## Scripts
 
-| Script | Description |
-|---|---|
-| `pnpm dev` | Start dev server (Turbopack) |
-| `pnpm build` | Production build |
-| `pnpm start` | Start production server |
-| `pnpm check` | Run Biome linter + formatter check |
-| `pnpm check:write` | Auto-fix with Biome |
-| `pnpm typecheck` | TypeScript type check |
-| `pnpm test` | Run tests in watch mode |
-| `pnpm test:run` | Run tests once (CI) |
+| Script             | Description                        |
+| ------------------ | ---------------------------------- |
+| `pnpm dev`         | Start dev server (Turbopack)       |
+| `pnpm build`       | Production build                   |
+| `pnpm start`       | Start production server            |
+| `pnpm check`       | Run Biome linter + formatter check |
+| `pnpm check:write` | Auto-fix with Biome                |
+| `pnpm typecheck`   | TypeScript type check              |
+| `pnpm test`        | Run tests in watch mode            |
+| `pnpm test:run`    | Run tests once (CI)                |
 
 ## Project Structure
 
