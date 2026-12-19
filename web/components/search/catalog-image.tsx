@@ -42,7 +42,6 @@ function CatalogImageContent({
   const [imageFailed, setImageFailed] = useState(false)
 
   const currentUrl = imageUrls[candidateIndex]
-  const showFallback = imageFailed || currentUrl === undefined
 
   return (
     <div
@@ -52,11 +51,11 @@ function CatalogImageContent({
         className,
       )}
     >
-      {showFallback ? (
+      {imageFailed || currentUrl === undefined ? (
         (fallback ?? null)
       ) : (
         <Image
-          src={currentUrl!}
+          src={currentUrl}
           alt={alt}
           fill
           sizes={imageSizes[variant]}
