@@ -1,14 +1,15 @@
 packages:
-  - 'api'
-  - 'shared-types'
-  - 'web'
+  - "api"
+  - "shared-types"
+  - "web"
 
 allowBuilds:
-  '@scarf/scarf': true
+  "@scarf/scarf": true
   argon2: true
   esbuild: true
   unrs-resolver: true
   sharp: true
+  "@parcel/watcher": false
 
 ignoredBuiltDependencies:
   - sharp
