@@ -4,6 +4,7 @@ import type { GetOwnedPartsApiResponse } from "@brick-match/shared-types"
 import { useQueryClient } from "@tanstack/react-query"
 import { useQueryStates } from "nuqs"
 import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import toast from "react-hot-toast"
 import Pagination from "@/components/layout/pagination"
 import CategoryHeader from "@/components/owned-parts/category-header"
 import ListEmpty from "@/components/owned-parts/list-empty"
@@ -14,6 +15,7 @@ import OwnedPartsListSkeleton from "@/components/skeletons/owned-parts-list"
 import { Button } from "@/components/ui/button"
 import { FILTER_DEBOUNCE_MS } from "@/constants"
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
+import { parseApiError } from "@/lib/api/client"
 import {
   ownedPartsSearchParams,
   toOwnedPartsQuery,
@@ -170,16 +172,23 @@ const List = () => {
               totalItems={data.meta.totalItems}
               activeFilters={activeFilters}
               onClearCollection={async () => {
-                const totalItems = hasFilters
-                  ? (
-                      await queryClient.ensureQueryData(
-                        ownedPartsQueryOptions({ page: 1, pageSize: 1 }),
-                      )
-                    ).meta.totalItems
-                  : data.meta.totalItems
+                try {
+                  const totalItems = hasFilters
+                    ? (
+                        await queryClient.ensureQueryData(
+                          ownedPartsQueryOptions({ page: 1, pageSize: 1 }),
+                        )
+                      ).meta.totalItems
+                    : data.meta.totalItems
 
-                setRemoveAllTotalItems(totalItems)
-                setRemoveAllOpen(true)
+                  setRemoveAllTotalItems(totalItems)
+                  setRemoveAllOpen(true)
+                } catch (error) {
+                  toast.error(
+                    parseApiError(error)?.body.message ??
+                      "Failed to load the collection size.",
+                  )
+                }
               }}
             />
 
