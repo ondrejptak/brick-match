@@ -27,9 +27,11 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { type Response } from 'express';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { ZodValidationPipe } from 'src/common/pipes/zod-validation.pipe';
@@ -61,6 +63,20 @@ export class OwnedPartsController {
   ): Promise<AddOwnedPartApiResponse> {
     const data = await this.ownedPartsService.create(userId, request);
     return AddOwnedPartApiResponseSchema.parse({ data, meta: {} });
+  }
+
+  @Get('export')
+  @ApiOperation({
+    summary: 'Export the full owned-parts collection as Rebrickable CSV',
+  })
+  async exportCsv(@CurrentUser('sub') userId: string, @Res() res: Response) {
+    const csv = await this.ownedPartsService.exportCsv(userId);
+
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="owned-parts.csv"',
+    });
+    res.send(csv);
   }
 
   @Get()

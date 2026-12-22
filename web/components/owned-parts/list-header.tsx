@@ -1,4 +1,7 @@
-import { EllipsisIcon, Trash2Icon, XIcon } from "lucide-react"
+"use client"
+
+import { DownloadIcon, EllipsisIcon, Trash2Icon, XIcon } from "lucide-react"
+import toast from "react-hot-toast"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -6,6 +9,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { parseApiError } from "@/lib/api/client"
+import { useExportOwnedPartsMutation } from "@/lib/queries"
 
 type ActiveFilter = {
   label: string
@@ -23,6 +28,23 @@ const ListHeader = ({
   activeFilters,
   onClearCollection,
 }: ListHeaderProps) => {
+  const { mutate: exportOwnedParts, isPending: isExporting } =
+    useExportOwnedPartsMutation()
+
+  const handleExport = () => {
+    if (isExporting) return
+
+    exportOwnedParts(undefined, {
+      onSuccess: () => {
+        toast.success("CSV downloaded.")
+      },
+      onError: (error: unknown) => {
+        const apiError = parseApiError(error)
+        toast.error(apiError?.body.message ?? "Failed to export owned parts.")
+      },
+    })
+  }
+
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 font-semibold text-muted-foreground text-sm">
       <div className="flex flex-wrap items-center gap-3">
@@ -58,7 +80,15 @@ const ListHeader = ({
           <EllipsisIcon className="size-4" aria-hidden />
           Collection
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="min-w-40" sideOffset={8}>
+          <DropdownMenuItem
+            onClick={handleExport}
+            disabled={isExporting}
+            className="cursor-pointer"
+          >
+            <DownloadIcon />
+            {isExporting ? "Exporting…" : "Export CSV"}
+          </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
             onClick={onClearCollection}

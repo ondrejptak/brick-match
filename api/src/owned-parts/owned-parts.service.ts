@@ -23,6 +23,7 @@ import {
   parts,
   userOwnedParts,
 } from 'src/database/schema';
+import { serializeOwnedPartsCsv } from './owned-parts-csv';
 
 @Injectable()
 export class OwnedPartsService {
@@ -314,5 +315,21 @@ export class OwnedPartsService {
     await this.databaseService.db
       .delete(userOwnedParts)
       .where(eq(userOwnedParts.userId, userId));
+  }
+
+  async exportCsv(userId: string): Promise<string> {
+    const ownedParts = await this.databaseService.db
+      .select({
+        partNum: userOwnedParts.partNum,
+        colorId: userOwnedParts.colorId,
+        quantity: userOwnedParts.quantity,
+      })
+      .from(userOwnedParts)
+      .where(
+        and(eq(userOwnedParts.userId, userId), gt(userOwnedParts.quantity, 0)),
+      )
+      .orderBy(asc(userOwnedParts.partNum), asc(userOwnedParts.colorId));
+
+    return serializeOwnedPartsCsv(ownedParts);
   }
 }
