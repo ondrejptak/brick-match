@@ -95,6 +95,27 @@ function createUpdateChain<T>(result: T[]) {
   return { update, set, where, returning };
 }
 
+function createExportSelectChain<T>(result: T) {
+  const orderBy = jest.fn().mockResolvedValue(result);
+  const where = jest.fn().mockReturnValue({ orderBy });
+  const from = jest.fn().mockReturnValue({ where });
+  const select = jest.fn().mockReturnValue({ from });
+
+  return { select, from, where, orderBy };
+}
+
+function expectExportWhereScopedToUser(
+  whereMock: jest.Mock,
+  targetUserId: string,
+) {
+  expect(whereMock).toHaveBeenCalledTimes(1);
+  const [whereClause] = whereMock.mock.calls[0] as [SQL];
+  const query = pgDialect.sqlToQuery(whereClause);
+
+  expect(query.params).toContain(targetUserId);
+  expect(query.params).not.toContain(otherUserId);
+}
+
 describe('OwnedPartsService', () => {
   let service: OwnedPartsService;
   let insertChain: ReturnType<typeof createInsertChain>;
@@ -102,6 +123,7 @@ describe('OwnedPartsService', () => {
   let listChain: ReturnType<typeof createFindAllSelectChain>;
   let deleteChain: ReturnType<typeof createDeleteChain>;
   let updateChain: ReturnType<typeof createUpdateChain>;
+  let exportChain: ReturnType<typeof createExportSelectChain>;
   let select: jest.Mock;
   let execute: jest.Mock;
 
@@ -113,6 +135,7 @@ describe('OwnedPartsService', () => {
     listChain = createFindAllSelectChain([]);
     deleteChain = createDeleteChain([]);
     updateChain = createUpdateChain([]);
+    exportChain = createExportSelectChain([]);
     execute = jest.fn().mockResolvedValue({ rows: [] });
 
     select = jest
@@ -493,6 +516,36 @@ describe('OwnedPartsService', () => {
 
       expect(deleteChain.delete).toHaveBeenCalled();
       expectDeleteWhereScopedToUser(deleteChain.where, userId);
+    });
+  });
+
+  describe('exportCsv', () => {
+    beforeEach(() => {
+      select.mockReset();
+      select.mockImplementation(exportChain.select);
+    });
+
+    it('should return a CSV of the user owned parts', async () => {
+      exportChain.orderBy.mockResolvedValue([
+        { partNum: '3001', colorId: 4, quantity: 12 },
+        { partNum: '3003', colorId: 1, quantity: 4 },
+      ]);
+
+      await expect(service.exportCsv(userId)).resolves.toBe(
+        'Part,Color,Quantity\n3001,4,12\n3003,1,4',
+      );
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(exportChain.orderBy).toHaveBeenCalled();
+      expectExportWhereScopedToUser(exportChain.where, userId);
+    });
+
+    it('should return only the header when the collection is empty', async () => {
+      exportChain.orderBy.mockResolvedValue([]);
+
+      await expect(service.exportCsv(userId)).resolves.toBe(
+        'Part,Color,Quantity',
+      );
+      expectExportWhereScopedToUser(exportChain.where, userId);
     });
   });
 });

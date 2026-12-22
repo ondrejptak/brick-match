@@ -1,5 +1,6 @@
 import { UpdateOwnedPartRequestSchema } from '@brick-match/shared-types';
 import { Test, TestingModule } from '@nestjs/testing';
+import { type Response } from 'express';
 import { OwnedPartsController } from './owned-parts.controller';
 import { OwnedPartsService } from './owned-parts.service';
 
@@ -12,6 +13,7 @@ describe('OwnedPartsController', () => {
     remove: jest.Mock;
     update: jest.Mock;
     removeAll: jest.Mock;
+    exportCsv: jest.Mock;
   };
 
   const userId = '11111111-1111-1111-1111-111111111111';
@@ -24,6 +26,7 @@ describe('OwnedPartsController', () => {
       remove: jest.fn(),
       update: jest.fn(),
       removeAll: jest.fn(),
+      exportCsv: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -171,5 +174,21 @@ describe('OwnedPartsController', () => {
       expect(ownedPartsService.removeAll).toHaveBeenCalledWith(userId);
       expect(ownedPartsService.removeAll).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('sets CSV headers and sends service output', async () => {
+    ownedPartsService.exportCsv.mockResolvedValue(
+      'Part,Color,Quantity\n3001,4,12',
+    );
+    const res = { set: jest.fn(), send: jest.fn() };
+
+    await controller.exportCsv(userId, res as unknown as Response);
+
+    expect(ownedPartsService.exportCsv).toHaveBeenCalledWith(userId);
+    expect(res.set).toHaveBeenCalledWith({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="owned-parts.csv"',
+    });
+    expect(res.send).toHaveBeenCalledWith('Part,Color,Quantity\n3001,4,12');
   });
 });
