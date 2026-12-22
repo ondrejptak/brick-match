@@ -27,8 +27,11 @@ import {
 import OwnedPartDialog from "../dialogs/owned-part-dialog"
 import RemoveAllPartsDialog from "../dialogs/remove-all-parts-dialog"
 
-function isEmptyOwnedParts(data: GetOwnedPartsApiResponse) {
-  return data.data.items.length === 0
+function isEmptyOwnedParts(
+  data: GetOwnedPartsApiResponse,
+  hasFilters: boolean,
+) {
+  return !hasFilters && data.data.items.length === 0
 }
 
 function ownedPartKey(part: { partNum: string; colorId: number }) {
@@ -148,7 +151,7 @@ const List = () => {
         isStale={ownedParts.isStale}
         error={ownedParts.error}
         data={ownedParts.data}
-        isEmpty={isEmptyOwnedParts}
+        isEmpty={(data) => isEmptyOwnedParts(data, hasFilters)}
         onRetry={() => void ownedParts.refetch()}
         skeleton={<OwnedPartsListSkeleton />}
         empty={<ListEmpty hasFilters={hasFilters} />}
@@ -180,38 +183,45 @@ const List = () => {
               }}
             />
 
-            <div
-              className="grid gap-3"
-              style={{
-                gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))",
-              }}
-            >
-              {data.data.items.map((part, index) => {
-                const previousPart =
-                  index > 0 ? data.data.items[index - 1] : null
-                const showCategoryHeader =
-                  queryParams.partCategoryId == null &&
-                  part.partCategoryName !== previousPart?.partCategoryName
+            {data.data.items.length === 0 ? (
+              <ListEmpty hasFilters={hasFilters} />
+            ) : (
+              <>
+                <div
+                  className="grid gap-3"
+                  style={{
+                    gridTemplateColumns:
+                      "repeat(auto-fill, minmax(130px, 1fr))",
+                  }}
+                >
+                  {data.data.items.map((part, index) => {
+                    const previousPart =
+                      index > 0 ? data.data.items[index - 1] : null
+                    const showCategoryHeader =
+                      queryParams.partCategoryId == null &&
+                      part.partCategoryName !== previousPart?.partCategoryName
 
-                return (
-                  <Fragment key={`${part.partNum}-${part.colorId}`}>
-                    {showCategoryHeader ? (
-                      <CategoryHeader name={part.partCategoryName} />
-                    ) : null}
-                    <OwnedPart
-                      part={part}
-                      onClick={() => setSelectedPartKey(ownedPartKey(part))}
-                    />
-                  </Fragment>
-                )
-              })}
-            </div>
+                    return (
+                      <Fragment key={`${part.partNum}-${part.colorId}`}>
+                        {showCategoryHeader ? (
+                          <CategoryHeader name={part.partCategoryName} />
+                        ) : null}
+                        <OwnedPart
+                          part={part}
+                          onClick={() => setSelectedPartKey(ownedPartKey(part))}
+                        />
+                      </Fragment>
+                    )
+                  })}
+                </div>
 
-            <Pagination
-              page={data.meta.page}
-              totalPages={data.meta.totalPages}
-              ariaLabel="Owned parts pagination"
-            />
+                <Pagination
+                  page={data.meta.page}
+                  totalPages={data.meta.totalPages}
+                  ariaLabel="Owned parts pagination"
+                />
+              </>
+            )}
           </>
         )}
       </AsyncQueryState>
