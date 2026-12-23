@@ -1,0 +1,123 @@
+"use client"
+
+import { useState } from "react"
+import toast from "react-hot-toast"
+import { parseApiError } from "@/lib/api/client"
+import { useImportOwnedPartsMutation } from "@/lib/queries"
+import { cn } from "@/lib/utils"
+import { searchSurfaceClassName } from "../search/search"
+import { Button } from "../ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog"
+import { Input } from "../ui/input"
+import { Label } from "../ui/label"
+
+type ImportOwnedPartsDialogProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+const ImportOwnedPartsDialog = ({
+  open,
+  onOpenChange,
+}: ImportOwnedPartsDialogProps) => {
+  const { mutate, isPending } = useImportOwnedPartsMutation()
+  const [file, setFile] = useState<File | null>(null)
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      setFile(null)
+    }
+    onOpenChange(nextOpen)
+  }
+
+  const handleImport = async () => {
+    if (!file) {
+      toast.error("Choose a CSV file to import.")
+      return
+    }
+
+    let csv: string
+    try {
+      csv = await file.text()
+    } catch {
+      toast.error("Failed to read the selected file.")
+      return
+    }
+
+    mutate(
+      { csv },
+      {
+        onSuccess: (response) => {
+          handleOpenChange(false)
+          const { importedCount, addedCount, updatedCount } = response.data
+          toast.success(
+            `Imported ${importedCount} part${importedCount === 1 ? "" : "s"} (${addedCount} added, ${updatedCount} updated).`,
+          )
+        },
+        onError: (error) => {
+          const apiError = parseApiError(error)
+          toast.error(apiError?.body.message ?? "Failed to import owned parts.")
+        },
+      },
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Import CSV</DialogTitle>
+          <DialogDescription>
+            Upload a Part, Color, Quantity CSV. Matching quantities are added to
+            your current collection.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-2">
+          <Label htmlFor="owned-parts-import-file">CSV file</Label>
+          <Input
+            id="owned-parts-import-file"
+            type="file"
+            accept=".csv,text/csv"
+            disabled={isPending}
+            className={cn(searchSurfaceClassName)}
+            onChange={(event) => {
+              setFile(event.target.files?.[0] ?? null)
+            }}
+          />
+        </div>
+
+        <DialogFooter className="flex-col gap-4 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            disabled={isPending || file == null}
+            className="h-10 w-full sm:w-auto"
+            onClick={() => {
+              void handleImport()
+            }}
+          >
+            {isPending ? "Importing…" : "Import"}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isPending}
+            className="h-10 w-full sm:w-auto"
+            onClick={() => handleOpenChange(false)}
+          >
+            Cancel
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export default ImportOwnedPartsDialog
