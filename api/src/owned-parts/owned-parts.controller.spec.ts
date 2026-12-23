@@ -14,6 +14,7 @@ describe('OwnedPartsController', () => {
     update: jest.Mock;
     removeAll: jest.Mock;
     exportCsv: jest.Mock;
+    mergeImport: jest.Mock;
   };
 
   const userId = '11111111-1111-1111-1111-111111111111';
@@ -27,6 +28,7 @@ describe('OwnedPartsController', () => {
       update: jest.fn(),
       removeAll: jest.fn(),
       exportCsv: jest.fn(),
+      mergeImport: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -190,5 +192,26 @@ describe('OwnedPartsController', () => {
       'Content-Disposition': 'attachment; filename="owned-parts.csv"',
     });
     expect(res.send).toHaveBeenCalledWith('Part,Color,Quantity\n3001,4,12');
+  });
+
+  it('parses the CSV and merges it for the current user', async () => {
+    const mockResponse = {
+      importedCount: 1,
+      addedCount: 1,
+      updatedCount: 0,
+    };
+    ownedPartsService.mergeImport.mockResolvedValue(mockResponse);
+
+    const result = await controller.importCsv(userId, {
+      csv: 'Part,Color,Quantity\n3001,4,12',
+    });
+
+    expect(ownedPartsService.mergeImport).toHaveBeenCalledWith(userId, [
+      { partNum: '3001', colorId: 4, quantity: 12 },
+    ]);
+    expect(result).toEqual({
+      data: mockResponse,
+      meta: {},
+    });
   });
 });

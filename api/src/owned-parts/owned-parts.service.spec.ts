@@ -548,4 +548,93 @@ describe('OwnedPartsService', () => {
       expectExportWhereScopedToUser(exportChain.where, userId);
     });
   });
+
+  describe('mergeImport', () => {
+    function createWhereSelectChain<T>(result: T) {
+      const where = jest.fn().mockResolvedValue(result);
+      const from = jest.fn().mockReturnValue({ where });
+      const selectFn = jest.fn().mockReturnValue({ from });
+      return { select: selectFn, from, where };
+    }
+
+    it('should return zero counts for an empty import', async () => {
+      await expect(service.mergeImport(userId, [])).resolves.toEqual({
+        importedCount: 0,
+        addedCount: 0,
+        updatedCount: 0,
+      });
+      expect(insertChain.insert).not.toHaveBeenCalled();
+    });
+
+    it('should add imported quantities onto the collection', async () => {
+      const partsChain = createWhereSelectChain([{ partNum: '3001' }]);
+      const colorsChain = createWhereSelectChain([{ colorId: 4 }]);
+      const existingChain = createWhereSelectChain([
+        { partNum: '3001', colorId: 4 },
+      ]);
+      select.mockReset();
+      select
+        .mockImplementationOnce(partsChain.select)
+        .mockImplementationOnce(colorsChain.select)
+        .mockImplementationOnce(existingChain.select);
+      insertChain.onConflictDoUpdate.mockResolvedValue(undefined);
+
+      await expect(
+        service.mergeImport(userId, [
+          { partNum: '3001', colorId: 4, quantity: 12 },
+        ]),
+      ).resolves.toEqual({
+        importedCount: 1,
+        addedCount: 0,
+        updatedCount: 1,
+      });
+
+      expect(insertChain.values).toHaveBeenCalledWith([
+        { userId, partNum: '3001', colorId: 4, quantity: 12 },
+      ]);
+      expect(insertChain.onConflictDoUpdate).toHaveBeenCalled();
+      expect(existingChain.where).toHaveBeenCalled();
+      const [whereClause] = existingChain.where.mock.calls[0] as [SQL];
+      expect(pgDialect.sqlToQuery(whereClause).params).toContain(userId);
+      expect(pgDialect.sqlToQuery(whereClause).params).not.toContain(
+        otherUserId,
+      );
+    });
+
+    it('should reject the whole file when a part is missing from the catalog', async () => {
+      const partsChain = createWhereSelectChain([]);
+      const colorsChain = createWhereSelectChain([{ colorId: 4 }]);
+      const existingChain = createWhereSelectChain([]);
+      select.mockReset();
+      select
+        .mockImplementationOnce(partsChain.select)
+        .mockImplementationOnce(colorsChain.select)
+        .mockImplementationOnce(existingChain.select);
+
+      await expect(
+        service.mergeImport(userId, [
+          { partNum: 'missing', colorId: 4, quantity: 1 },
+        ]),
+      ).rejects.toThrow(BadRequestException);
+      expect(insertChain.insert).not.toHaveBeenCalled();
+    });
+
+    it('should reject the whole file when a color is missing from the catalog', async () => {
+      const partsChain = createWhereSelectChain([{ partNum: '3001' }]);
+      const colorsChain = createWhereSelectChain([]);
+      const existingChain = createWhereSelectChain([]);
+      select.mockReset();
+      select
+        .mockImplementationOnce(partsChain.select)
+        .mockImplementationOnce(colorsChain.select)
+        .mockImplementationOnce(existingChain.select);
+
+      await expect(
+        service.mergeImport(userId, [
+          { partNum: '3001', colorId: 999, quantity: 1 },
+        ]),
+      ).rejects.toThrow(BadRequestException);
+      expect(insertChain.insert).not.toHaveBeenCalled();
+    });
+  });
 });

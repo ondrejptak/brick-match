@@ -5,6 +5,7 @@ import {
   AddSetResponse,
   GetOwnedPartsApiResponse,
   GetOwnedPartsQuery,
+  ImportOwnedPartsResponse,
   UpdateOwnedPartRequest,
   UpdateOwnedPartResponse,
 } from '@brick-match/shared-types';
@@ -14,7 +15,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, count, eq, gt, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { DatabaseService } from 'src/database/database.service';
 import { isFkViolation } from 'src/database/pg-error';
 import {
@@ -23,7 +24,10 @@ import {
   parts,
   userOwnedParts,
 } from 'src/database/schema';
-import { serializeOwnedPartsCsv } from './owned-parts-csv';
+import {
+  serializeOwnedPartsCsv,
+  type OwnedPartCsvRow,
+} from './owned-parts-csv';
 
 @Injectable()
 export class OwnedPartsService {
@@ -331,5 +335,91 @@ export class OwnedPartsService {
       .orderBy(asc(userOwnedParts.partNum), asc(userOwnedParts.colorId));
 
     return serializeOwnedPartsCsv(ownedParts);
+  }
+
+  async mergeImport(
+    userId: string,
+    rows: OwnedPartCsvRow[],
+  ): Promise<ImportOwnedPartsResponse> {
+    if (rows.length === 0) {
+      return { importedCount: 0, addedCount: 0, updatedCount: 0 };
+    }
+
+    const partNums = [...new Set(rows.map((row) => row.partNum))];
+    const colorIds = [...new Set(rows.map((row) => row.colorId))];
+
+    const foundParts = await this.databaseService.db
+      .select({ partNum: parts.partNum })
+      .from(parts)
+      .where(inArray(parts.partNum, partNums));
+    const foundColors = await this.databaseService.db
+      .select({ colorId: colors.colorId })
+      .from(colors)
+      .where(inArray(colors.colorId, colorIds));
+    const existingParts = await this.databaseService.db
+      .select({
+        partNum: userOwnedParts.partNum,
+        colorId: userOwnedParts.colorId,
+      })
+      .from(userOwnedParts)
+      .where(
+        and(
+          eq(userOwnedParts.userId, userId),
+          inArray(userOwnedParts.partNum, partNums),
+        ),
+      );
+
+    const foundPartNums = new Set(foundParts.map((part) => part.partNum));
+    const foundColorIds = new Set(foundColors.map((color) => color.colorId));
+    const missingPart = partNums.find((partNum) => !foundPartNums.has(partNum));
+    const missingColor = colorIds.find(
+      (colorId) => !foundColorIds.has(colorId),
+    );
+
+    if (missingPart !== undefined || missingColor !== undefined) {
+      throw new BadRequestException('Part or color not found in catalog');
+    }
+
+    const importedKeys = new Set(
+      rows.map((row) => `${row.partNum}:${row.colorId}`),
+    );
+    const updatedCount = existingParts.filter((part) =>
+      importedKeys.has(`${part.partNum}:${part.colorId}`),
+    ).length;
+    const addedCount = rows.length - updatedCount;
+
+    try {
+      await this.databaseService.db
+        .insert(userOwnedParts)
+        .values(
+          rows.map((row) => ({
+            userId,
+            partNum: row.partNum,
+            colorId: row.colorId,
+            quantity: row.quantity,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [
+            userOwnedParts.userId,
+            userOwnedParts.partNum,
+            userOwnedParts.colorId,
+          ],
+          set: {
+            quantity: sql`${userOwnedParts.quantity} + excluded.quantity`,
+          },
+        });
+    } catch (error) {
+      if (isFkViolation(error)) {
+        throw new BadRequestException('Part or color not found in catalog');
+      }
+      throw error;
+    }
+
+    return {
+      importedCount: rows.length,
+      addedCount,
+      updatedCount,
+    };
   }
 }
