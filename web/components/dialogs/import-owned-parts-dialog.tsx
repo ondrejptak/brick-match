@@ -32,6 +32,7 @@ const ImportOwnedPartsDialog = ({
   const [isReading, setIsReading] = useState(false)
   const fileReadIdRef = useRef(0)
   const inFlightRef = useRef(false)
+  const mutationPendingRef = useRef(false)
   const isBusy = isPending || isReading
 
   const releaseInFlight = () => {
@@ -43,7 +44,17 @@ const ImportOwnedPartsDialog = ({
     fileReadIdRef.current += 1
   }
 
+  const closeDialog = () => {
+    invalidateFileRead()
+    setFile(null)
+    onOpenChange(false)
+  }
+
   const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen && mutationPendingRef.current) {
+      return
+    }
+
     if (!nextOpen) {
       invalidateFileRead()
       setFile(null)
@@ -86,11 +97,12 @@ const ImportOwnedPartsDialog = ({
       return
     }
 
+    mutationPendingRef.current = true
     mutate(
       { csv },
       {
         onSuccess: (response) => {
-          handleOpenChange(false)
+          closeDialog()
           const { importedCount, addedCount, updatedCount } = response.data
           toast.success(
             `Imported ${importedCount} part${importedCount === 1 ? "" : "s"} (${addedCount} added, ${updatedCount} updated).`,
@@ -101,6 +113,7 @@ const ImportOwnedPartsDialog = ({
           toast.error(apiError?.body.message ?? "Failed to import owned parts.")
         },
         onSettled: () => {
+          mutationPendingRef.current = false
           releaseInFlight()
         },
       },
@@ -109,7 +122,7 @@ const ImportOwnedPartsDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
+      <DialogContent showCloseButton={!isPending}>
         <DialogHeader>
           <DialogTitle>Import CSV</DialogTitle>
           <DialogDescription>
