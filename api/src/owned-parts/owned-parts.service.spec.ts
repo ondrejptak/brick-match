@@ -577,7 +577,7 @@ describe('OwnedPartsService', () => {
         .mockImplementationOnce(partsChain.select)
         .mockImplementationOnce(colorsChain.select)
         .mockImplementationOnce(existingChain.select);
-      insertChain.onConflictDoUpdate.mockResolvedValue(undefined);
+      execute.mockResolvedValue({ rows: [] });
 
       await expect(
         service.mergeImport(userId, [
@@ -589,10 +589,13 @@ describe('OwnedPartsService', () => {
         updatedCount: 1,
       });
 
-      expect(insertChain.values).toHaveBeenCalledWith([
-        { userId, partNum: '3001', colorId: 4, quantity: 12 },
-      ]);
-      expect(insertChain.onConflictDoUpdate).toHaveBeenCalled();
+      expect(execute).toHaveBeenCalledTimes(1);
+      const [upsertQuery] = execute.mock.calls[0] as [SQL];
+      const upsertSql = pgDialect.sqlToQuery(upsertQuery);
+      expect(upsertSql.sql).toContain('jsonb_to_recordset');
+      expect(upsertSql.params).toContain(userId);
+      expect(upsertSql.params).not.toContain(otherUserId);
+      expect(insertChain.insert).not.toHaveBeenCalled();
       expect(existingChain.where).toHaveBeenCalled();
       const [whereClause] = existingChain.where.mock.calls[0] as [SQL];
       expect(pgDialect.sqlToQuery(whereClause).params).toContain(userId);
@@ -616,6 +619,7 @@ describe('OwnedPartsService', () => {
           { partNum: 'missing', colorId: 4, quantity: 1 },
         ]),
       ).rejects.toThrow(BadRequestException);
+      expect(execute).not.toHaveBeenCalled();
       expect(insertChain.insert).not.toHaveBeenCalled();
     });
 
@@ -634,6 +638,7 @@ describe('OwnedPartsService', () => {
           { partNum: '3001', colorId: 999, quantity: 1 },
         ]),
       ).rejects.toThrow(BadRequestException);
+      expect(execute).not.toHaveBeenCalled();
       expect(insertChain.insert).not.toHaveBeenCalled();
     });
   });

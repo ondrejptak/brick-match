@@ -29,6 +29,16 @@ import {
   type OwnedPartCsvRow,
 } from './owned-parts-csv';
 
+const LOOKUP_BATCH_SIZE = 1000;
+
+function chunkValues<T>(values: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let index = 0; index < values.length; index += size) {
+    chunks.push(values.slice(index, index + size));
+  }
+  return chunks;
+}
+
 @Injectable()
 export class OwnedPartsService {
   constructor(private readonly databaseService: DatabaseService) {}
@@ -348,26 +358,40 @@ export class OwnedPartsService {
     const partNums = [...new Set(rows.map((row) => row.partNum))];
     const colorIds = [...new Set(rows.map((row) => row.colorId))];
 
-    const foundParts = await this.databaseService.db
-      .select({ partNum: parts.partNum })
-      .from(parts)
-      .where(inArray(parts.partNum, partNums));
-    const foundColors = await this.databaseService.db
-      .select({ colorId: colors.colorId })
-      .from(colors)
-      .where(inArray(colors.colorId, colorIds));
-    const existingParts = await this.databaseService.db
-      .select({
-        partNum: userOwnedParts.partNum,
-        colorId: userOwnedParts.colorId,
-      })
-      .from(userOwnedParts)
-      .where(
-        and(
-          eq(userOwnedParts.userId, userId),
-          inArray(userOwnedParts.partNum, partNums),
-        ),
-      );
+    const foundParts: { partNum: string }[] = [];
+    for (const batch of chunkValues(partNums, LOOKUP_BATCH_SIZE)) {
+      const batchParts = await this.databaseService.db
+        .select({ partNum: parts.partNum })
+        .from(parts)
+        .where(inArray(parts.partNum, batch));
+      foundParts.push(...batchParts);
+    }
+
+    const foundColors: { colorId: number }[] = [];
+    for (const batch of chunkValues(colorIds, LOOKUP_BATCH_SIZE)) {
+      const batchColors = await this.databaseService.db
+        .select({ colorId: colors.colorId })
+        .from(colors)
+        .where(inArray(colors.colorId, batch));
+      foundColors.push(...batchColors);
+    }
+
+    const existingParts: { partNum: string; colorId: number }[] = [];
+    for (const batch of chunkValues(partNums, LOOKUP_BATCH_SIZE)) {
+      const batchExisting = await this.databaseService.db
+        .select({
+          partNum: userOwnedParts.partNum,
+          colorId: userOwnedParts.colorId,
+        })
+        .from(userOwnedParts)
+        .where(
+          and(
+            eq(userOwnedParts.userId, userId),
+            inArray(userOwnedParts.partNum, batch),
+          ),
+        );
+      existingParts.push(...batchExisting);
+    }
 
     const foundPartNums = new Set(foundParts.map((part) => part.partNum));
     const foundColorIds = new Set(foundColors.map((color) => color.colorId));
@@ -388,27 +412,30 @@ export class OwnedPartsService {
     ).length;
     const addedCount = rows.length - updatedCount;
 
+    const payload = JSON.stringify(
+      rows.map((row) => ({
+        part_num: row.partNum,
+        color_id: row.colorId,
+        quantity: row.quantity,
+      })),
+    );
+
     try {
-      await this.databaseService.db
-        .insert(userOwnedParts)
-        .values(
-          rows.map((row) => ({
-            userId,
-            partNum: row.partNum,
-            colorId: row.colorId,
-            quantity: row.quantity,
-          })),
+      await this.databaseService.db.execute(sql`
+        INSERT INTO user_owned_parts (user_id, part_num, color_id, quantity)
+        SELECT
+          ${userId}::uuid,
+          r.part_num,
+          r.color_id,
+          r.quantity
+        FROM jsonb_to_recordset(${payload}::jsonb) AS r(
+          part_num text,
+          color_id integer,
+          quantity integer
         )
-        .onConflictDoUpdate({
-          target: [
-            userOwnedParts.userId,
-            userOwnedParts.partNum,
-            userOwnedParts.colorId,
-          ],
-          set: {
-            quantity: sql`${userOwnedParts.quantity} + excluded.quantity`,
-          },
-        });
+        ON CONFLICT (user_id, part_num, color_id)
+        DO UPDATE SET quantity = user_owned_parts.quantity + excluded.quantity
+      `);
     } catch (error) {
       if (isFkViolation(error)) {
         throw new BadRequestException('Part or color not found in catalog');
