@@ -1,6 +1,12 @@
 "use client"
 
-import { DownloadIcon, EllipsisIcon, Trash2Icon, XIcon } from "lucide-react"
+import {
+  DownloadIcon,
+  EllipsisIcon,
+  Trash2Icon,
+  UploadIcon,
+  XIcon,
+} from "lucide-react"
 import toast from "react-hot-toast"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,12 +26,14 @@ type ActiveFilter = {
 type ListHeaderProps = {
   totalItems: number
   activeFilters: ActiveFilter[]
+  onImportCsv: () => void
   onClearCollection: () => void
 }
 
 const ListHeader = ({
   totalItems,
   activeFilters,
+  onImportCsv,
   onClearCollection,
 }: ListHeaderProps) => {
   const { mutate: exportOwnedParts, isPending: isExporting } =
@@ -88,6 +96,10 @@ const ListHeader = ({
           >
             <DownloadIcon />
             {isExporting ? "Exporting…" : "Export CSV"}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={onImportCsv} className="cursor-pointer">
+            <UploadIcon />
+            Import CSV
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"

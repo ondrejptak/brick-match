@@ -8,6 +8,9 @@ import {
   ApiErrorResponseSchema,
   type GetOwnedPartsApiResponse,
   type GetOwnedPartsQuery,
+  ImportOwnedPartsApiResponseSchema,
+  type ImportOwnedPartsRequest,
+  ImportOwnedPartsRequestSchema,
   type RemoveOwnedPartQuery,
   UpdateOwnedPartApiResponseSchema,
   type UpdateOwnedPartRequest,
@@ -58,6 +61,22 @@ export function useExportOwnedPartsMutation() {
   return useMutation({
     mutationFn: () => fetchOwnedPartsCsv(),
     onSuccess: (csv) => downloadCsv(csv, "owned-parts.csv"),
+  })
+}
+
+export function useImportOwnedPartsMutation() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: (input: ImportOwnedPartsRequest) =>
+      apiFetch("/api/v1/owned-parts/import", {
+        method: "POST",
+        body: ImportOwnedPartsRequestSchema.parse(input),
+        schema: ImportOwnedPartsApiResponseSchema,
+      }),
+    onSuccess: async () => {
+      await invalidateCollectionQueries(queryClient)
+    },
   })
 }
 

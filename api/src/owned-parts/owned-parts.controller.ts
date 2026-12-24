@@ -8,6 +8,9 @@ import {
   GetOwnedPartsApiResponse,
   GetOwnedPartsApiResponseSchema,
   GetOwnedPartsQuerySchema,
+  ImportOwnedPartsApiResponse,
+  ImportOwnedPartsApiResponseSchema,
+  ImportOwnedPartsRequestSchema,
   RemoveOwnedPartQuerySchema,
   UpdateOwnedPartApiResponse,
   UpdateOwnedPartApiResponseSchema,
@@ -15,6 +18,7 @@ import {
   type AddOwnedPartRequest,
   type AddSetRequest,
   type GetOwnedPartsQuery,
+  type ImportOwnedPartsRequest,
   type RemoveOwnedPartQuery,
   type UpdateOwnedPartRequest,
 } from '@brick-match/shared-types';
@@ -35,6 +39,7 @@ import { type Response } from 'express';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import { ZodValidationPipe } from 'src/common/pipes/zod-validation.pipe';
+import { parseOwnedPartsCsv } from './owned-parts-csv';
 import { OwnedPartsService } from './owned-parts.service';
 
 @Controller({ path: 'owned-parts', version: '1' })
@@ -52,6 +57,21 @@ export class OwnedPartsController {
   ): Promise<AddSetApiResponse> {
     const data = await this.ownedPartsService.addSet(userId, request);
     return AddSetApiResponseSchema.parse({ data, meta: {} });
+  }
+
+  @Post('import')
+  @ApiOperation({
+    summary:
+      'Merge a Part, Color, Quantity CSV into the owned-parts collection',
+  })
+  async importCsv(
+    @CurrentUser('sub') userId: string,
+    @Body(new ZodValidationPipe(ImportOwnedPartsRequestSchema))
+    request: ImportOwnedPartsRequest,
+  ): Promise<ImportOwnedPartsApiResponse> {
+    const rows = parseOwnedPartsCsv(request.csv);
+    const data = await this.ownedPartsService.mergeImport(userId, rows);
+    return ImportOwnedPartsApiResponseSchema.parse({ data, meta: {} });
   }
 
   @Post()

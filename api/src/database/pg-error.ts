@@ -17,3 +17,7 @@ export function isUniqueViolation(err: unknown): boolean {
 export function isFkViolation(err: unknown): boolean {
   return getPostgresErrorCode(err) === '23503';
 }
+
+export function isNumericOverflow(err: unknown): boolean {
+  return getPostgresErrorCode(err) === '22003';
+}

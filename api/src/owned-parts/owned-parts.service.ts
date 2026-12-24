@@ -5,6 +5,7 @@ import {
   AddSetResponse,
   GetOwnedPartsApiResponse,
   GetOwnedPartsQuery,
+  ImportOwnedPartsResponse,
   UpdateOwnedPartRequest,
   UpdateOwnedPartResponse,
 } from '@brick-match/shared-types';
@@ -14,16 +15,29 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, count, eq, gt, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { DatabaseService } from 'src/database/database.service';
-import { isFkViolation } from 'src/database/pg-error';
+import { isFkViolation, isNumericOverflow } from 'src/database/pg-error';
 import {
   colors,
   partCategories,
   parts,
   userOwnedParts,
 } from 'src/database/schema';
-import { serializeOwnedPartsCsv } from './owned-parts-csv';
+import {
+  serializeOwnedPartsCsv,
+  type OwnedPartCsvRow,
+} from './owned-parts-csv';
+
+const LOOKUP_BATCH_SIZE = 1000;
+
+function chunkValues<T>(values: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let index = 0; index < values.length; index += size) {
+    chunks.push(values.slice(index, index + size));
+  }
+  return chunks;
+}
 
 @Injectable()
 export class OwnedPartsService {
@@ -331,5 +345,113 @@ export class OwnedPartsService {
       .orderBy(asc(userOwnedParts.partNum), asc(userOwnedParts.colorId));
 
     return serializeOwnedPartsCsv(ownedParts);
+  }
+
+  async mergeImport(
+    userId: string,
+    rows: OwnedPartCsvRow[],
+  ): Promise<ImportOwnedPartsResponse> {
+    if (rows.length === 0) {
+      return { importedCount: 0, addedCount: 0, updatedCount: 0 };
+    }
+
+    const partNums = [...new Set(rows.map((row) => row.partNum))];
+    const colorIds = [...new Set(rows.map((row) => row.colorId))];
+
+    const foundParts: { partNum: string }[] = [];
+    for (const batch of chunkValues(partNums, LOOKUP_BATCH_SIZE)) {
+      const batchParts = await this.databaseService.db
+        .select({ partNum: parts.partNum })
+        .from(parts)
+        .where(inArray(parts.partNum, batch));
+      foundParts.push(...batchParts);
+    }
+
+    const foundColors: { colorId: number }[] = [];
+    for (const batch of chunkValues(colorIds, LOOKUP_BATCH_SIZE)) {
+      const batchColors = await this.databaseService.db
+        .select({ colorId: colors.colorId })
+        .from(colors)
+        .where(inArray(colors.colorId, batch));
+      foundColors.push(...batchColors);
+    }
+
+    const existingParts: { partNum: string; colorId: number }[] = [];
+    for (const batch of chunkValues(partNums, LOOKUP_BATCH_SIZE)) {
+      const batchExisting = await this.databaseService.db
+        .select({
+          partNum: userOwnedParts.partNum,
+          colorId: userOwnedParts.colorId,
+        })
+        .from(userOwnedParts)
+        .where(
+          and(
+            eq(userOwnedParts.userId, userId),
+            inArray(userOwnedParts.partNum, batch),
+          ),
+        );
+      existingParts.push(...batchExisting);
+    }
+
+    const foundPartNums = new Set(foundParts.map((part) => part.partNum));
+    const foundColorIds = new Set(foundColors.map((color) => color.colorId));
+    const missingPart = partNums.find((partNum) => !foundPartNums.has(partNum));
+    const missingColor = colorIds.find(
+      (colorId) => !foundColorIds.has(colorId),
+    );
+
+    if (missingPart !== undefined || missingColor !== undefined) {
+      throw new BadRequestException('Part or color not found in catalog');
+    }
+
+    const importedKeys = new Set(
+      rows.map((row) => `${row.partNum}:${row.colorId}`),
+    );
+    const updatedCount = existingParts.filter((part) =>
+      importedKeys.has(`${part.partNum}:${part.colorId}`),
+    ).length;
+    const addedCount = rows.length - updatedCount;
+
+    const payload = JSON.stringify(
+      rows.map((row) => ({
+        part_num: row.partNum,
+        color_id: row.colorId,
+        quantity: row.quantity,
+      })),
+    );
+
+    try {
+      await this.databaseService.db.execute(sql`
+        INSERT INTO user_owned_parts (user_id, part_num, color_id, quantity)
+        SELECT
+          ${userId}::uuid,
+          r.part_num,
+          r.color_id,
+          r.quantity
+        FROM jsonb_to_recordset(${payload}::jsonb) AS r(
+          part_num text,
+          color_id integer,
+          quantity integer
+        )
+        ON CONFLICT (user_id, part_num, color_id)
+        DO UPDATE SET quantity = user_owned_parts.quantity + excluded.quantity
+      `);
+    } catch (error) {
+      if (isFkViolation(error)) {
+        throw new BadRequestException('Part or color not found in catalog');
+      }
+      if (isNumericOverflow(error)) {
+        throw new BadRequestException(
+          'Imported quantity exceeds the maximum allowed',
+        );
+      }
+      throw error;
+    }
+
+    return {
+      importedCount: rows.length,
+      addedCount,
+      updatedCount,
+    };
   }
 }

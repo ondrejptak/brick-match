@@ -110,3 +110,29 @@ export const RemoveOwnedPartQuerySchema = z.object({
   colorId: CoercedColorIdSchema,
 });
 export type RemoveOwnedPartQuery = z.infer<typeof RemoveOwnedPartQuerySchema>;
+
+/** Hard cap for a full collection CSV posted as JSON. */
+export const OWNED_PARTS_IMPORT_CSV_MAX_LENGTH = 2_000_000;
+
+export const ImportOwnedPartsRequestSchema = z.object({
+  csv: z.string().min(1).max(OWNED_PARTS_IMPORT_CSV_MAX_LENGTH),
+});
+export type ImportOwnedPartsRequest = z.infer<
+  typeof ImportOwnedPartsRequestSchema
+>;
+
+export const ImportOwnedPartsResponseSchema = z.object({
+  importedCount: z.number().int().nonnegative(),
+  addedCount: z.number().int().nonnegative(),
+  updatedCount: z.number().int().nonnegative(),
+});
+export type ImportOwnedPartsResponse = z.infer<
+  typeof ImportOwnedPartsResponseSchema
+>;
+
+export const ImportOwnedPartsApiResponseSchema = ApiSuccessResponseSchema(
+  ImportOwnedPartsResponseSchema,
+);
+export type ImportOwnedPartsApiResponse = z.infer<
+  typeof ImportOwnedPartsApiResponseSchema
+>;

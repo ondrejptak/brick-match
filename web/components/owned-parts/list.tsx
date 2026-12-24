@@ -26,6 +26,7 @@ import {
   useCatalogPartCategories,
   useOwnedParts,
 } from "@/lib/queries"
+import ImportOwnedPartsDialog from "../dialogs/import-owned-parts-dialog"
 import OwnedPartDialog from "../dialogs/owned-part-dialog"
 import RemoveAllPartsDialog from "../dialogs/remove-all-parts-dialog"
 
@@ -44,6 +45,7 @@ const List = () => {
   const [selectedPartKey, setSelectedPartKey] = useState<string | null>(null)
   const [removeAllOpen, setRemoveAllOpen] = useState(false)
   const [removeAllTotalItems, setRemoveAllTotalItems] = useState(0)
+  const [importOpen, setImportOpen] = useState(false)
   const queryClient = useQueryClient()
   const [queryParams, setQueryParams] = useQueryStates(ownedPartsSearchParams)
   const colors = useCatalogColors()
@@ -156,7 +158,12 @@ const List = () => {
         isEmpty={(data) => isEmptyOwnedParts(data, hasFilters)}
         onRetry={() => void ownedParts.refetch()}
         skeleton={<OwnedPartsListSkeleton />}
-        empty={<ListEmpty hasFilters={hasFilters} />}
+        empty={
+          <ListEmpty
+            hasFilters={hasFilters}
+            onImportCsv={() => setImportOpen(true)}
+          />
+        }
         errorFallback={(error, retry) => (
           <div className="space-y-3 rounded-2xl border-2 border-destructive/30 bg-destructive/5 p-4">
             <p className="text-destructive text-sm">{error.message}</p>
@@ -171,6 +178,7 @@ const List = () => {
             <ListHeader
               totalItems={data.meta.totalItems}
               activeFilters={activeFilters}
+              onImportCsv={() => setImportOpen(true)}
               onClearCollection={async () => {
                 try {
                   const totalItems = hasFilters
@@ -244,6 +252,7 @@ const List = () => {
         onOpenChange={setRemoveAllOpen}
         totalItems={removeAllTotalItems}
       />
+      <ImportOwnedPartsDialog open={importOpen} onOpenChange={setImportOpen} />
     </>
   )
 }
