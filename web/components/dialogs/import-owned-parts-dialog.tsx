@@ -63,6 +63,7 @@ const ImportOwnedPartsDialog = ({
 
     if (!nextOpen) {
       invalidateFileRead()
+      releaseInFlight()
       setFile(null)
     }
     onOpenChange(nextOpen)
@@ -90,7 +91,6 @@ const ImportOwnedPartsDialog = ({
       csv = await selectedFile.text()
     } catch {
       if (readId !== fileReadIdRef.current) {
-        releaseInFlight()
         return
       }
       toast.error("Failed to read the selected file.")
@@ -99,7 +99,6 @@ const ImportOwnedPartsDialog = ({
     }
 
     if (readId !== fileReadIdRef.current) {
-      releaseInFlight()
       return
     }
 
