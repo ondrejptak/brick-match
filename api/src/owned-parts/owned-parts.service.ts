@@ -17,7 +17,7 @@ import {
 } from '@nestjs/common';
 import { and, asc, count, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import { DatabaseService } from 'src/database/database.service';
-import { isFkViolation } from 'src/database/pg-error';
+import { isFkViolation, isNumericOverflow } from 'src/database/pg-error';
 import {
   colors,
   partCategories,
@@ -439,6 +439,11 @@ export class OwnedPartsService {
     } catch (error) {
       if (isFkViolation(error)) {
         throw new BadRequestException('Part or color not found in catalog');
+      }
+      if (isNumericOverflow(error)) {
+        throw new BadRequestException(
+          'Imported quantity exceeds the maximum allowed',
+        );
       }
       throw error;
     }

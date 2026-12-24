@@ -641,5 +641,25 @@ describe('OwnedPartsService', () => {
       expect(execute).not.toHaveBeenCalled();
       expect(insertChain.insert).not.toHaveBeenCalled();
     });
+
+    it('should reject the import when adding quantities overflows', async () => {
+      const partsChain = createWhereSelectChain([{ partNum: '3001' }]);
+      const colorsChain = createWhereSelectChain([{ colorId: 4 }]);
+      const existingChain = createWhereSelectChain([
+        { partNum: '3001', colorId: 4 },
+      ]);
+      select.mockReset();
+      select
+        .mockImplementationOnce(partsChain.select)
+        .mockImplementationOnce(colorsChain.select)
+        .mockImplementationOnce(existingChain.select);
+      execute.mockRejectedValue({ code: '22003' });
+
+      await expect(
+        service.mergeImport(userId, [
+          { partNum: '3001', colorId: 4, quantity: 1 },
+        ]),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 });
