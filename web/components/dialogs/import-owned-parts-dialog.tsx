@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { parseApiError } from "@/lib/api/client"
 import { useImportOwnedPartsMutation } from "@/lib/queries"
@@ -29,9 +29,15 @@ const ImportOwnedPartsDialog = ({
 }: ImportOwnedPartsDialogProps) => {
   const { mutate, isPending } = useImportOwnedPartsMutation()
   const [file, setFile] = useState<File | null>(null)
+  const fileReadIdRef = useRef(0)
+
+  const invalidateFileRead = () => {
+    fileReadIdRef.current += 1
+  }
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) {
+      invalidateFileRead()
       setFile(null)
     }
     onOpenChange(nextOpen)
@@ -43,11 +49,22 @@ const ImportOwnedPartsDialog = ({
       return
     }
 
+    const selectedFile = file
+    invalidateFileRead()
+    const readId = fileReadIdRef.current
+
     let csv: string
     try {
-      csv = await file.text()
+      csv = await selectedFile.text()
     } catch {
+      if (readId !== fileReadIdRef.current) {
+        return
+      }
       toast.error("Failed to read the selected file.")
+      return
+    }
+
+    if (readId !== fileReadIdRef.current) {
       return
     }
 
@@ -89,6 +106,7 @@ const ImportOwnedPartsDialog = ({
             disabled={isPending}
             className={cn(searchSurfaceClassName)}
             onChange={(event) => {
+              invalidateFileRead()
               setFile(event.target.files?.[0] ?? null)
             }}
           />
