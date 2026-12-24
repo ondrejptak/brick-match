@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import { parseApiError } from "@/lib/api/client"
 import { useImportOwnedPartsMutation } from "@/lib/queries"
@@ -43,6 +43,12 @@ const ImportOwnedPartsDialog = ({
   const invalidateFileRead = () => {
     fileReadIdRef.current += 1
   }
+
+  useEffect(() => {
+    return () => {
+      fileReadIdRef.current += 1
+    }
+  }, [])
 
   const closeDialog = () => {
     invalidateFileRead()
