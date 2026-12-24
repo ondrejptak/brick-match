@@ -29,7 +29,15 @@ const ImportOwnedPartsDialog = ({
 }: ImportOwnedPartsDialogProps) => {
   const { mutate, isPending } = useImportOwnedPartsMutation()
   const [file, setFile] = useState<File | null>(null)
+  const [isReading, setIsReading] = useState(false)
   const fileReadIdRef = useRef(0)
+  const inFlightRef = useRef(false)
+  const isBusy = isPending || isReading
+
+  const releaseInFlight = () => {
+    inFlightRef.current = false
+    setIsReading(false)
+  }
 
   const invalidateFileRead = () => {
     fileReadIdRef.current += 1
@@ -44,10 +52,17 @@ const ImportOwnedPartsDialog = ({
   }
 
   const handleImport = async () => {
+    if (inFlightRef.current || isPending) {
+      return
+    }
+
     if (!file) {
       toast.error("Choose a CSV file to import.")
       return
     }
+
+    inFlightRef.current = true
+    setIsReading(true)
 
     const selectedFile = file
     invalidateFileRead()
@@ -58,13 +73,16 @@ const ImportOwnedPartsDialog = ({
       csv = await selectedFile.text()
     } catch {
       if (readId !== fileReadIdRef.current) {
+        releaseInFlight()
         return
       }
       toast.error("Failed to read the selected file.")
+      releaseInFlight()
       return
     }
 
     if (readId !== fileReadIdRef.current) {
+      releaseInFlight()
       return
     }
 
@@ -81,6 +99,9 @@ const ImportOwnedPartsDialog = ({
         onError: (error) => {
           const apiError = parseApiError(error)
           toast.error(apiError?.body.message ?? "Failed to import owned parts.")
+        },
+        onSettled: () => {
+          releaseInFlight()
         },
       },
     )
@@ -103,7 +124,7 @@ const ImportOwnedPartsDialog = ({
             id="owned-parts-import-file"
             type="file"
             accept=".csv,text/csv"
-            disabled={isPending}
+            disabled={isBusy}
             className={cn(searchSurfaceClassName)}
             onChange={(event) => {
               invalidateFileRead()
@@ -115,13 +136,13 @@ const ImportOwnedPartsDialog = ({
         <DialogFooter className="flex-col gap-4 sm:flex-row sm:justify-end">
           <Button
             type="button"
-            disabled={isPending || file == null}
+            disabled={isBusy || file == null}
             className="h-10 w-full sm:w-auto"
             onClick={() => {
               void handleImport()
             }}
           >
-            {isPending ? "Importing…" : "Import"}
+            {isBusy ? "Importing…" : "Import"}
           </Button>
           <Button
             type="button"
