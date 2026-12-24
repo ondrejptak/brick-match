@@ -87,6 +87,26 @@ describe('parseOwnedPartsCsv', () => {
     );
   });
 
+  it('rejects a quantity above the PostgreSQL integer range', () => {
+    expect(() =>
+      parseOwnedPartsCsv('Part,Color,Quantity\n3001,4,2147483648'),
+    ).toThrow(BadRequestException);
+  });
+
+  it('rejects a color above the PostgreSQL integer range', () => {
+    expect(() =>
+      parseOwnedPartsCsv('Part,Color,Quantity\n3001,2147483648,1'),
+    ).toThrow(BadRequestException);
+  });
+
+  it('rejects duplicate rows whose summed quantity overflows', () => {
+    expect(() =>
+      parseOwnedPartsCsv(
+        'Part,Color,Quantity\n3001,4,2000000000\n3001,4,2000000000',
+      ),
+    ).toThrow(BadRequestException);
+  });
+
   it('rejects unreadable CSV', () => {
     expect(() => parseOwnedPartsCsv('Part,Color,Quantity\n"3001,4,12')).toThrow(
       BadRequestException,

@@ -8,6 +8,7 @@ export type OwnedPartCsvRow = {
 };
 
 const REQUIRED_COLUMNS = ['Part', 'Color', 'Quantity'] as const;
+const PG_INT_MAX = 2_147_483_647;
 
 type CsvRecord = Record<string, string | undefined>;
 
@@ -62,12 +63,12 @@ export function parseOwnedPartsCsv(csv: string): OwnedPartCsvRow[] {
     if (partNum.length === 0) {
       throw new BadRequestException(`CSV row ${rowNumber} has an empty Part`);
     }
-    if (colorId < -1) {
+    if (colorId < -1 || colorId > PG_INT_MAX) {
       throw new BadRequestException(
         `CSV row ${rowNumber} has an invalid Color`,
       );
     }
-    if (quantity <= 0) {
+    if (quantity <= 0 || quantity > PG_INT_MAX) {
       throw new BadRequestException(
         `CSV row ${rowNumber} has an invalid Quantity`,
       );
@@ -76,7 +77,13 @@ export function parseOwnedPartsCsv(csv: string): OwnedPartCsvRow[] {
     const key = `${partNum}:${colorId}`;
     const existing = summed.get(key);
     if (existing) {
-      existing.quantity += quantity;
+      const nextQuantity = existing.quantity + quantity;
+      if (nextQuantity > PG_INT_MAX) {
+        throw new BadRequestException(
+          `CSV row ${rowNumber} has an invalid Quantity`,
+        );
+      }
+      existing.quantity = nextQuantity;
     } else {
       summed.set(key, { partNum, colorId, quantity });
     }
