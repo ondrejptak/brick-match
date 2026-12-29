@@ -3,7 +3,7 @@ import type {
   OwnedPartDetail,
 } from "@brick-match/shared-types"
 import { Loader2 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import toast from "react-hot-toast"
 import useIsAuthenticated from "@/hooks/use-is-authenticated"
 import { parseApiError } from "@/lib/api/client"
@@ -31,10 +31,27 @@ import QuantityInput from "../ui/quantity-input"
 import SearchableSelect from "../ui/searchable-select"
 import ConfirmDialog from "./confirm-dialog"
 
+type RemoveTarget = {
+  partNum: string
+  colorId: number
+}
+
 type OwnedPartDialogProps = {
   selectedPart: OwnedPartDetail | null
   setSelectedPart: () => void
   listQuery: GetOwnedPartsQuery
+}
+
+function matchesRemoveTarget(
+  part: OwnedPartDetail | null,
+  target: RemoveTarget | null,
+): part is OwnedPartDetail {
+  return (
+    part !== null &&
+    target !== null &&
+    part.partNum === target.partNum &&
+    part.colorId === target.colorId
+  )
 }
 
 const OwnedPartDialog = ({
@@ -47,7 +64,8 @@ const OwnedPartDialog = ({
   )
   const [quantity, setQuantity] = useState(selectedPart?.quantity ?? 1)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const [partToRemove, setPartToRemove] = useState<OwnedPartDetail | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null)
+  const lastKnownPartRef = useRef<OwnedPartDetail | null>(null)
   const colors = usePartColorSelect(
     selectedPart?.partNum ?? null,
     selectedPart ? [selectedPart.colorId] : [],
@@ -72,7 +90,8 @@ const OwnedPartDialog = ({
 
   const resetConfirm = () => {
     setConfirmOpen(false)
-    setPartToRemove(null)
+    setRemoveTarget(null)
+    lastKnownPartRef.current = null
   }
 
   const closeEditor = () => {
@@ -125,13 +144,26 @@ const OwnedPartDialog = ({
 
   const handleOpenRemoveConfirm = () => {
     if (!selectedPart) return
-    setPartToRemove(selectedPart)
+    lastKnownPartRef.current = selectedPart
+    setRemoveTarget({
+      partNum: selectedPart.partNum,
+      colorId: selectedPart.colorId,
+    })
     setConfirmOpen(true)
   }
 
+  const livePart = matchesRemoveTarget(selectedPart, removeTarget)
+    ? selectedPart
+    : null
+  if (livePart) {
+    lastKnownPartRef.current = livePart
+  }
+  const confirmPart = livePart ?? lastKnownPartRef.current
+
   const handleRemovePart = () => {
-    if (!partToRemove) return
-    const { partNum, colorId: removeColorId, partName } = partToRemove
+    if (!removeTarget || !confirmPart) return
+    const { partNum, colorId: removeColorId } = removeTarget
+    const { partName } = confirmPart
     removePart(
       {
         partNum,
@@ -151,8 +183,8 @@ const OwnedPartDialog = ({
     )
   }
 
-  const confirmDescription = partToRemove
-    ? `This will permanently remove ${partToRemove.partName} (${partToRemove.colorName}, ×${partToRemove.quantity}) from your collection. This cannot be undone.`
+  const confirmDescription = confirmPart
+    ? `This will permanently remove ${confirmPart.partName} (${confirmPart.colorName}, ×${confirmPart.quantity}) from your collection. This cannot be undone.`
     : ""
 
   return (
