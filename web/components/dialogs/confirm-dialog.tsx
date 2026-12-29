@@ -57,7 +57,14 @@ const ConfirmDialog = ({
             className="h-10 w-full sm:w-auto"
             onClick={onConfirm}
           >
-            {isPending ? <Loader2 className="animate-spin" /> : confirmLabel}
+            {isPending ? (
+              <>
+                <Loader2 className="animate-spin" aria-hidden />
+                <span className="sr-only">{confirmLabel}</span>
+              </>
+            ) : (
+              confirmLabel
+            )}
           </Button>
           <Button
             type="button"
