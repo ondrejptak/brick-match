@@ -6,6 +6,7 @@ import {
   GetOwnedPartsApiResponse,
   GetOwnedPartsQuery,
   ImportOwnedPartsResponse,
+  OwnedPartsFiltersResponse,
   UpdateOwnedPartRequest,
   UpdateOwnedPartResponse,
 } from '@brick-match/shared-types';
@@ -194,6 +195,32 @@ export class OwnedPartsService {
         totalItems,
         totalPages,
       },
+    };
+  }
+
+  async getFilters(userId: string): Promise<OwnedPartsFiltersResponse> {
+    const ownedPartsFilter = and(
+      eq(userOwnedParts.userId, userId),
+      gt(userOwnedParts.quantity, 0),
+    );
+
+    const [colorRows, categoryRows] = await Promise.all([
+      this.databaseService.db
+        .selectDistinct({ colorId: userOwnedParts.colorId })
+        .from(userOwnedParts)
+        .where(ownedPartsFilter)
+        .orderBy(asc(userOwnedParts.colorId)),
+      this.databaseService.db
+        .selectDistinct({ partCategoryId: parts.partCatId })
+        .from(userOwnedParts)
+        .innerJoin(parts, eq(userOwnedParts.partNum, parts.partNum))
+        .where(ownedPartsFilter)
+        .orderBy(asc(parts.partCatId)),
+    ]);
+
+    return {
+      colorIds: colorRows.map((row) => row.colorId),
+      partCategoryIds: categoryRows.map((row) => row.partCategoryId),
     };
   }
 

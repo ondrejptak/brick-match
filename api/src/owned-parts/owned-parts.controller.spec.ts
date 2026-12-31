@@ -10,6 +10,7 @@ describe('OwnedPartsController', () => {
     create: jest.Mock;
     addSet: jest.Mock;
     findAll: jest.Mock;
+    getFilters: jest.Mock;
     remove: jest.Mock;
     update: jest.Mock;
     removeAll: jest.Mock;
@@ -24,6 +25,7 @@ describe('OwnedPartsController', () => {
       create: jest.fn(),
       addSet: jest.fn(),
       findAll: jest.fn(),
+      getFilters: jest.fn(),
       remove: jest.fn(),
       update: jest.fn(),
       removeAll: jest.fn(),
@@ -120,6 +122,22 @@ describe('OwnedPartsController', () => {
 
     expect(ownedPartsService.findAll).toHaveBeenCalledWith(userId, query);
     expect(result).toEqual(mockResponse);
+  });
+
+  it('should return owned color and category filter ids', async () => {
+    const mockResponse = {
+      colorIds: [0, 4],
+      partCategoryIds: [11],
+    };
+    ownedPartsService.getFilters.mockResolvedValue(mockResponse);
+
+    const result = await controller.getFilters(userId);
+
+    expect(ownedPartsService.getFilters).toHaveBeenCalledWith(userId);
+    expect(result).toEqual({
+      data: mockResponse,
+      meta: {},
+    });
   });
 
   it('should remove an owned part', async () => {

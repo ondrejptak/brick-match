@@ -104,6 +104,37 @@ function createExportSelectChain<T>(result: T) {
   return { select, from, where, orderBy };
 }
 
+function createColorFiltersSelectChain<T>(result: T) {
+  const orderBy = jest.fn().mockResolvedValue(result);
+  const where = jest.fn().mockReturnValue({ orderBy });
+  const from = jest.fn().mockReturnValue({ where });
+  const selectDistinct = jest.fn().mockReturnValue({ from });
+
+  return { selectDistinct, from, where, orderBy };
+}
+
+function createCategoryFiltersSelectChain<T>(result: T) {
+  const orderBy = jest.fn().mockResolvedValue(result);
+  const where = jest.fn().mockReturnValue({ orderBy });
+  const innerJoin = jest.fn().mockReturnValue({ where });
+  const from = jest.fn().mockReturnValue({ innerJoin });
+  const selectDistinct = jest.fn().mockReturnValue({ from });
+
+  return { selectDistinct, from, innerJoin, where, orderBy };
+}
+
+function expectFiltersWhereScopedToUser(
+  whereMock: jest.Mock,
+  targetUserId: string,
+) {
+  expect(whereMock).toHaveBeenCalledTimes(1);
+  const [whereClause] = whereMock.mock.calls[0] as [SQL];
+  const query = pgDialect.sqlToQuery(whereClause);
+
+  expect(query.params).toContain(targetUserId);
+  expect(query.params).not.toContain(otherUserId);
+}
+
 function expectExportWhereScopedToUser(
   whereMock: jest.Mock,
   targetUserId: string,
@@ -124,7 +155,10 @@ describe('OwnedPartsService', () => {
   let deleteChain: ReturnType<typeof createDeleteChain>;
   let updateChain: ReturnType<typeof createUpdateChain>;
   let exportChain: ReturnType<typeof createExportSelectChain>;
+  let colorFiltersChain: ReturnType<typeof createColorFiltersSelectChain>;
+  let categoryFiltersChain: ReturnType<typeof createCategoryFiltersSelectChain>;
   let select: jest.Mock;
+  let selectDistinct: jest.Mock;
   let execute: jest.Mock;
 
   const userId = '11111111-1111-1111-1111-111111111111';
@@ -136,12 +170,18 @@ describe('OwnedPartsService', () => {
     deleteChain = createDeleteChain([]);
     updateChain = createUpdateChain([]);
     exportChain = createExportSelectChain([]);
+    colorFiltersChain = createColorFiltersSelectChain([]);
+    categoryFiltersChain = createCategoryFiltersSelectChain([]);
     execute = jest.fn().mockResolvedValue({ rows: [] });
 
     select = jest
       .fn()
       .mockImplementationOnce(countChain.select)
       .mockImplementationOnce(listChain.select);
+    selectDistinct = jest
+      .fn()
+      .mockImplementationOnce(colorFiltersChain.selectDistinct)
+      .mockImplementationOnce(categoryFiltersChain.selectDistinct);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -152,6 +192,7 @@ describe('OwnedPartsService', () => {
             db: {
               insert: insertChain.insert,
               select,
+              selectDistinct,
               delete: deleteChain.delete,
               update: updateChain.update,
               execute,
@@ -371,6 +412,42 @@ describe('OwnedPartsService', () => {
           totalPages: 0,
         },
       });
+    });
+  });
+
+  describe('getFilters', () => {
+    it('should return distinct owned color and category ids', async () => {
+      colorFiltersChain.orderBy.mockResolvedValue([
+        { colorId: 0 },
+        { colorId: 4 },
+      ]);
+      categoryFiltersChain.orderBy.mockResolvedValue([
+        { partCategoryId: 11 },
+        { partCategoryId: 14 },
+      ]);
+
+      await expect(service.getFilters(userId)).resolves.toEqual({
+        colorIds: [0, 4],
+        partCategoryIds: [11, 14],
+      });
+      expect(selectDistinct).toHaveBeenCalledTimes(2);
+      expect(colorFiltersChain.orderBy).toHaveBeenCalled();
+      expect(categoryFiltersChain.innerJoin).toHaveBeenCalled();
+      expect(categoryFiltersChain.orderBy).toHaveBeenCalled();
+      expectFiltersWhereScopedToUser(colorFiltersChain.where, userId);
+      expectFiltersWhereScopedToUser(categoryFiltersChain.where, userId);
+    });
+
+    it('should return empty filter lists when the user owns no parts', async () => {
+      colorFiltersChain.orderBy.mockResolvedValue([]);
+      categoryFiltersChain.orderBy.mockResolvedValue([]);
+
+      await expect(service.getFilters(userId)).resolves.toEqual({
+        colorIds: [],
+        partCategoryIds: [],
+      });
+      expectFiltersWhereScopedToUser(colorFiltersChain.where, userId);
+      expectFiltersWhereScopedToUser(categoryFiltersChain.where, userId);
     });
   });
 
