@@ -9,6 +9,8 @@ import {
   GetOwnedPartsApiResponseSchema,
   GetOwnedPartsQuerySchema,
   ImportOwnedPartsApiResponse,
+  OwnedPartsFiltersApiResponse,
+  OwnedPartsFiltersApiResponseSchema,
   ImportOwnedPartsApiResponseSchema,
   ImportOwnedPartsRequestSchema,
   RemoveOwnedPartQuerySchema,
@@ -97,6 +99,17 @@ export class OwnedPartsController {
       'Content-Disposition': 'attachment; filename="owned-parts.csv"',
     });
     res.send(csv);
+  }
+
+  @Get('filters')
+  @ApiOperation({
+    summary: 'Get distinct colors and categories in the owned-parts collection',
+  })
+  async getFilters(
+    @CurrentUser('sub') userId: string,
+  ): Promise<OwnedPartsFiltersApiResponse> {
+    const data = await this.ownedPartsService.getFilters(userId);
+    return OwnedPartsFiltersApiResponseSchema.parse({ data, meta: {} });
   }
 
   @Get()

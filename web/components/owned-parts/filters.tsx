@@ -1,20 +1,30 @@
 "use client"
 
 import { useQueryStates } from "nuqs"
+import { useState } from "react"
 import { AsyncQueryState } from "@/components/query/async-query-state"
 import { searchSurfaceClassName } from "@/components/search/search"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { FieldLabel } from "@/components/ui/field-label"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import SearchableSelect from "@/components/ui/searchable-select"
 import { PAGE_SIZE_OPTIONS } from "@/constants"
-import { toPartCategoryOptions } from "@/lib/owned-parts/category"
-import { toColorOptions } from "@/lib/owned-parts/color"
+import {
+  filterPartCategoriesByIds,
+  toPartCategoryOptions,
+} from "@/lib/owned-parts/category"
+import { filterColorsByIds, toColorOptions } from "@/lib/owned-parts/color"
 import {
   DEFAULT_OWNED_PARTS_PAGE_SIZE,
   ownedPartsSearchParams,
 } from "@/lib/owned-parts/search-params"
-import { useCatalogColors, useCatalogPartCategories } from "@/lib/queries"
+import {
+  useCatalogColors,
+  useCatalogPartCategories,
+  useOwnedPartsFilters,
+} from "@/lib/queries"
 import { cn } from "@/lib/utils"
 import SelectErrorFallback from "../fallbacks/select-error"
 import FilterSelect from "../skeletons/filter-select"
@@ -30,8 +40,38 @@ export { fieldLabelClassName as labelClassName } from "@/components/ui/field-lab
 
 const Filters = () => {
   const [queryParams, setQueryParams] = useQueryStates(ownedPartsSearchParams)
+  const [ownedOnly, setOwnedOnly] = useState(false)
   const colors = useCatalogColors()
   const partCategories = useCatalogPartCategories()
+  const ownedFilters = useOwnedPartsFilters(ownedOnly)
+
+  const colorOptions =
+    colors.data == null
+      ? undefined
+      : ownedOnly
+        ? ownedFilters.data
+          ? filterColorsByIds(
+              colors.data,
+              ownedFilters.data.colorIds,
+              queryParams.colorId != null ? [queryParams.colorId] : [],
+            )
+          : undefined
+        : colors.data
+
+  const categoryOptions =
+    partCategories.data == null
+      ? undefined
+      : ownedOnly
+        ? ownedFilters.data
+          ? filterPartCategoriesByIds(
+              partCategories.data,
+              ownedFilters.data.partCategoryIds,
+              queryParams.partCategoryId != null
+                ? [queryParams.partCategoryId]
+                : [],
+            )
+          : undefined
+        : partCategories.data
 
   return (
     <div className="mb-6 flex flex-col gap-4">
@@ -54,14 +94,21 @@ const Filters = () => {
         </div>
 
         <AsyncQueryState
-          isLoading={colors.isPending}
-          isFetching={colors.isFetching}
-          isError={colors.isError}
-          isSuccess={colors.isSuccess}
-          isStale={colors.isStale}
-          error={colors.error}
-          data={colors.data}
-          onRetry={() => void colors.refetch()}
+          isLoading={colors.isPending || (ownedOnly && ownedFilters.isPending)}
+          isFetching={
+            colors.isFetching || (ownedOnly && ownedFilters.isFetching)
+          }
+          isError={colors.isError || (ownedOnly && ownedFilters.isError)}
+          isSuccess={colors.isSuccess && (!ownedOnly || ownedFilters.isSuccess)}
+          isStale={colors.isStale || (ownedOnly && ownedFilters.isStale)}
+          error={colors.error ?? (ownedOnly ? ownedFilters.error : null)}
+          data={colorOptions}
+          onRetry={() => {
+            void colors.refetch()
+            if (ownedOnly) {
+              void ownedFilters.refetch()
+            }
+          }}
           skeleton={<FilterSelect label="Color" />}
           errorFallback={SelectErrorFallback}
         >
@@ -82,14 +129,31 @@ const Filters = () => {
         </AsyncQueryState>
 
         <AsyncQueryState
-          isLoading={partCategories.isPending}
-          isFetching={partCategories.isFetching}
-          isError={partCategories.isError}
-          isSuccess={partCategories.isSuccess}
-          isStale={partCategories.isStale}
-          error={partCategories.error}
-          data={partCategories.data}
-          onRetry={() => void partCategories.refetch()}
+          isLoading={
+            partCategories.isPending || (ownedOnly && ownedFilters.isPending)
+          }
+          isFetching={
+            partCategories.isFetching || (ownedOnly && ownedFilters.isFetching)
+          }
+          isError={
+            partCategories.isError || (ownedOnly && ownedFilters.isError)
+          }
+          isSuccess={
+            partCategories.isSuccess && (!ownedOnly || ownedFilters.isSuccess)
+          }
+          isStale={
+            partCategories.isStale || (ownedOnly && ownedFilters.isStale)
+          }
+          error={
+            partCategories.error ?? (ownedOnly ? ownedFilters.error : null)
+          }
+          data={categoryOptions}
+          onRetry={() => {
+            void partCategories.refetch()
+            if (ownedOnly) {
+              void ownedFilters.refetch()
+            }
+          }}
           skeleton={<FilterSelect label="Category" />}
           errorFallback={SelectErrorFallback}
         >
@@ -135,9 +199,26 @@ const Filters = () => {
           </Select>
         </div>
 
+        <div className="flex h-9 items-center gap-2">
+          <Checkbox
+            id="owned-parts-owned-only"
+            checked={ownedOnly}
+            onCheckedChange={(checked) => {
+              setOwnedOnly(checked === true)
+            }}
+          />
+          <Label
+            htmlFor="owned-parts-owned-only"
+            className="cursor-pointer text-sm font-semibold"
+          >
+            Only colors and categories I own
+          </Label>
+        </div>
+
         <Button
           variant="outline"
           onClick={() => {
+            setOwnedOnly(false)
             void setQueryParams({
               search: "",
               colorId: null,

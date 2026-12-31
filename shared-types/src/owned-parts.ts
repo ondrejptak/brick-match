@@ -77,6 +77,21 @@ export type GetOwnedPartsApiResponse = z.infer<
   typeof GetOwnedPartsApiResponseSchema
 >;
 
+export const OwnedPartsFiltersResponseSchema = z.object({
+  colorIds: z.array(ColorIdSchema),
+  partCategoryIds: z.array(z.number().int().min(1)),
+});
+export type OwnedPartsFiltersResponse = z.infer<
+  typeof OwnedPartsFiltersResponseSchema
+>;
+
+export const OwnedPartsFiltersApiResponseSchema = ApiSuccessResponseSchema(
+  OwnedPartsFiltersResponseSchema,
+);
+export type OwnedPartsFiltersApiResponse = z.infer<
+  typeof OwnedPartsFiltersApiResponseSchema
+>;
+
 export const UpdateOwnedPartRequestSchema = z
   .object({
     from: PartRefSchema,
