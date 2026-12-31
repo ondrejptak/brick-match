@@ -27,6 +27,7 @@ export const queryKeys = {
     lists: () => [...queryKeys.ownedParts.all, "list"] as const,
     list: (query: GetOwnedPartsQuery) =>
       [...queryKeys.ownedParts.lists(), query] as const,
+    filters: () => [...queryKeys.ownedParts.all, "filters"] as const,
   },
   matches: {
     all: ["matches"] as const,
